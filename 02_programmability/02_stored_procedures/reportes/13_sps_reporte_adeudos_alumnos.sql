@@ -7,40 +7,23 @@ BEGIN
     SET NOCOUNT ON;
 
     SELECT
-        Usuarios.idUsuario,
-        Estudiantes.matricula,
-        CONCAT_WS(' ', Usuarios.nombres, Usuarios.apellidoPaterno, Usuarios.apellidoMaterno) AS nombreAlumno,
-        COUNT(Sanciones.idSancion) AS totalSanciones,
-        SUM(CASE
-            WHEN Sanciones.estadoPago = N'Pagada' THEN COALESCE(Sanciones.monto, 0)
-            ELSE 0
-        END) AS totalPagado,
-        SUM(CASE
-            WHEN Sanciones.estadoPago IS NULL OR Sanciones.estadoPago <> N'Pagada' THEN COALESCE(Sanciones.monto, 0)
-            ELSE 0
-        END) AS saldoPendiente
-    FROM Usuarios
-    INNER JOIN Estudiantes
-        ON Usuarios.idUsuario = Estudiantes.idUsuario_FK
-    INNER JOIN Prestamos
-        ON Usuarios.idUsuario = Prestamos.idUsuario_FK
-    INNER JOIN DetallesPrestamos
-        ON Prestamos.idPrestamo = DetallesPrestamos.idPrestamo_FK
-    INNER JOIN Sanciones
-        ON DetallesPrestamos.idDetallePrestamo = Sanciones.idDetallePrestamo_FK
+        u.idUsuario,
+        e.matricula,
+        u.nombres + ' ' + u.apellidoPaterno AS nombreAlumno,
+        COUNT(s.idSancion) AS totalSanciones,
+        ISNULL(SUM(CASE WHEN s.estadoPago = 'Pagada' THEN s.monto END), 0) AS totalPagado,
+        ISNULL(SUM(CASE WHEN s.estadoPago <> 'Pagada' THEN s.monto END), 0) AS saldoPendiente
+    FROM Estudiantes e
+    JOIN Usuarios u ON u.idUsuario = e.idUsuario_FK
+    JOIN Prestamos p ON p.idUsuario_FK = u.idUsuario
+    JOIN DetallesPrestamos dp ON dp.idPrestamo_FK = p.idPrestamo
+    JOIN Sanciones s ON s.idDetallePrestamo_FK = dp.idDetallePrestamo
     GROUP BY
-        Usuarios.idUsuario,
-        Estudiantes.matricula,
-        Usuarios.nombres,
-        Usuarios.apellidoPaterno,
-        Usuarios.apellidoMaterno
+        u.idUsuario,
+        e.matricula,
+        u.nombres,
+        u.apellidoPaterno
     HAVING
-        SUM(CASE
-            WHEN Sanciones.estadoPago IS NULL OR Sanciones.estadoPago <> N'Pagada' THEN COALESCE(Sanciones.monto, 0)
-            ELSE 0
-        END) > 0
-    ORDER BY
-        saldoPendiente DESC,
-        Usuarios.apellidoPaterno ASC;
+        ISNULL(SUM(CASE WHEN s.estadoPago <> 'Pagada' THEN s.monto END), 0) > 0;
 END;
 GO
