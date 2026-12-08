@@ -1,13 +1,35 @@
 USE BibliotecaFEI;
 GO
-/* Procedimiento: dbo.sps_reporte_prestamos_usuario
-Objetivo: Préstamos por usuario; definir filtros y tratamiento de usuarios sin préstamos.
-Autor: [Completar] | Requerimientos/RN: [Completar]
-Parámetros, tipos y valores permitidos: TODO
-Resultado/columnas o identificador de salida: TODO
-Validaciones, errores y permisos requeridos: TODO
-Prueba válida, frontera e inválida: TODO
-*/
 
--- Requisito oficial: Historial y conteo de préstamos por usuario.
--- TODO: JOIN, agregaciones y GROUP BY/HAVING según corresponda.
+CREATE OR ALTER PROCEDURE dbo.sps_reporte_prestamos_usuario
+    @idUsuario INT = NULL
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    SELECT
+        Usuarios.idUsuario,
+        CONCAT_WS(' ', Usuarios.nombres, Usuarios.apellidoPaterno, Usuarios.apellidoMaterno) AS nombreUsuario,
+        COUNT(DISTINCT Prestamos.idPrestamo) OVER (PARTITION BY Usuarios.idUsuario) AS totalPrestamosUsuario,
+        Prestamos.idPrestamo,
+        Prestamos.fechaSalida,
+        DetallesPrestamos.fechaLimite,
+        DetallesPrestamos.fechaDevolucion,
+        RecursosBiblioteca.titulo AS recurso,
+        Ejemplares.signaturaTopografica
+    FROM Usuarios
+    LEFT JOIN Prestamos
+        ON Usuarios.idUsuario = Prestamos.idUsuario_FK
+    LEFT JOIN DetallesPrestamos
+        ON Prestamos.idPrestamo = DetallesPrestamos.idPrestamo_FK
+    LEFT JOIN Ejemplares
+        ON DetallesPrestamos.idEjemplar_FK = Ejemplares.idEjemplar
+    LEFT JOIN RecursosBiblioteca
+        ON Ejemplares.idRecurso_FK = RecursosBiblioteca.idRecurso
+    WHERE (@idUsuario IS NULL OR Usuarios.idUsuario = @idUsuario)
+    ORDER BY
+        Usuarios.idUsuario,
+        Prestamos.idPrestamo,
+        DetallesPrestamos.idDetallePrestamo;
+END;
+GO

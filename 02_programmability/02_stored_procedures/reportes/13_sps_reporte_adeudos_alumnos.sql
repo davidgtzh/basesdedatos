@@ -1,13 +1,46 @@
 USE BibliotecaFEI;
 GO
-/* Procedimiento: dbo.sps_reporte_adeudos_alumnos
-Objetivo: Adeudos de alumnos; definir corte, saldo y tratamiento de sanciones pagadas.
-Autor: [Completar] | Requerimientos/RN: [Completar]
-Parámetros, tipos y valores permitidos: TODO
-Resultado/columnas o identificador de salida: TODO
-Validaciones, errores y permisos requeridos: TODO
-Prueba válida, frontera e inválida: TODO
-*/
 
--- Requisito oficial: Auditoría y adeudos totales por multas en estudiantes; distinguir saldos y pagos según el modelo.
--- TODO: JOIN, agregaciones y GROUP BY/HAVING según corresponda.
+CREATE OR ALTER PROCEDURE dbo.sps_reporte_adeudos_alumnos
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    SELECT
+        Usuarios.idUsuario,
+        Estudiantes.matricula,
+        CONCAT_WS(' ', Usuarios.nombres, Usuarios.apellidoPaterno, Usuarios.apellidoMaterno) AS nombreAlumno,
+        COUNT(Sanciones.idSancion) AS totalSanciones,
+        SUM(CASE
+            WHEN Sanciones.estadoPago = N'Pagada' THEN COALESCE(Sanciones.monto, 0)
+            ELSE 0
+        END) AS totalPagado,
+        SUM(CASE
+            WHEN Sanciones.estadoPago IS NULL OR Sanciones.estadoPago <> N'Pagada' THEN COALESCE(Sanciones.monto, 0)
+            ELSE 0
+        END) AS saldoPendiente
+    FROM Usuarios
+    INNER JOIN Estudiantes
+        ON Usuarios.idUsuario = Estudiantes.idUsuario_FK
+    INNER JOIN Prestamos
+        ON Usuarios.idUsuario = Prestamos.idUsuario_FK
+    INNER JOIN DetallesPrestamos
+        ON Prestamos.idPrestamo = DetallesPrestamos.idPrestamo_FK
+    INNER JOIN Sanciones
+        ON DetallesPrestamos.idDetallePrestamo = Sanciones.idDetallePrestamo_FK
+    GROUP BY
+        Usuarios.idUsuario,
+        Estudiantes.matricula,
+        Usuarios.nombres,
+        Usuarios.apellidoPaterno,
+        Usuarios.apellidoMaterno
+    HAVING
+        SUM(CASE
+            WHEN Sanciones.estadoPago IS NULL OR Sanciones.estadoPago <> N'Pagada' THEN COALESCE(Sanciones.monto, 0)
+            ELSE 0
+        END) > 0
+    ORDER BY
+        saldoPendiente DESC,
+        Usuarios.apellidoPaterno ASC;
+END;
+GO
